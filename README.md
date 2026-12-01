@@ -25,13 +25,13 @@ python -m training.train --help
 python -m training.train --dataset mnist --num-epochs 0 --info
 ```
 
-#### Train on supported datasets with abitrary epochs
+#### Train on supported datasets with abitrary epochs and resume
 ``` bash
 EPOCHS=5
 
-python -m training.train --dataset mnist --num-epochs "$EPOCHS" --batch-size 64
-python -m training.train --dataset fashion-mnist --num-epochs "$EPOCHS" --batch-size 64
-python -m training.train --dataset cifar10 --num-epochs "$EPOCHS" --batch-size 64
+python -m training.train --dataset mnist --num-epochs "$EPOCHS" --batch-size 64 --resume
+python -m training.train --dataset fashion-mnist --num-epochs "$EPOCHS" --batch-size 64 --resume
+python -m training.train --dataset cifar10 --num-epochs "$EPOCHS" --batch-size 64 --resume
 ```
 
 > Datasets downloadd into `data_cache/` by default. Pass --data-dir to change the location, or run python -m training.train --help to see all options

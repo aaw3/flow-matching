@@ -1,9 +1,11 @@
 import argparse
 import torch
+from pathlib import Path
 from data.datasets import load_dataset, split_dataset, get_dataset_info, DATASET_CLASSES
 from flow.paths import build
 from flow.loss import mse
 from models.one_batch import OneBatchModel
+from training.checkpoints import load_checkpoint, save_checkpoint
 
 
 def parse_args():
@@ -26,6 +28,12 @@ def parse_args():
                         help="Learning rate for the optimizer.")
     parser.add_argument("--info", action="store_true",
                         help="Print dataset information and sample image details.")
+    parser.add_argument("--checkpoint-dir", type=Path, default=Path("checkpoints"),
+                        help="Directory to save model checkpoints.")
+    parser.add_argument("--checkpoint-interval", type=int, default=1,
+                        help="Interval (in epochs) to save model checkpoints.")
+    parser.add_argument("--resume", action="store_true",
+                        help="Checkpoint to resuume training from.")
     
     return parser.parse_args()
 
@@ -41,6 +49,7 @@ def compute_flow_loss(model: torch.nn.Module, images: torch.Tensor, labels: torc
 
 def main():
     args = parse_args()
+
     torch.manual_seed(args.random_seed)
 
     # Check if a CUDA device is available
@@ -84,7 +93,17 @@ def main():
     print(f"  - Optimizer: {optimizer}")
     print(f"  - Learning rate: {args.learning_rate}")
     print(f"  - Number of epochs: {args.num_epochs}")
-    for epoch in range(args.num_epochs):
+
+    start_epoch = 0
+    checkpoint_path = args.checkpoint_dir / f"{args.dataset}_checkpoint.pt"
+    
+    if args.resume:
+        if checkpoint_path.is_file():
+            start_epoch = load_checkpoint(checkpoint_path, model, optimizer)
+        else:
+            print(f"Checkpoint file {checkpoint_path} does not exist. Starting training from scratch.")
+
+    for epoch in range(start_epoch, args.num_epochs):
         model.train()
         running_loss = 0.0
 
@@ -138,6 +157,12 @@ def main():
         f"| train MSE: {epoch_loss:.4f} | val MSE: {val_loss:.4f}", 
         flush=True,
         )
+
+        # Save checkpoint
+        completed_epoch = epoch + 1
+        if args.checkpoint_interval > 0 and (completed_epoch % args.checkpoint_interval == 0 or completed_epoch == args.num_epochs):
+            args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+            save_checkpoint(checkpoint_path, model, optimizer, epoch)
 
 
 
