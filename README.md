@@ -6,18 +6,24 @@
 
 ### Environment setup
 
+```bash
 python -m venv .venv
 source .venv/bin/activate
+```
 
 #### [Install torch and torchvision](https://pytorch.org/get-started/locally/) based on your platform and CPU / GPU
 
 ## Usage
 
 #### See available options
+```bash
 python -m training.train --help
+```
 
 #### Download MNIST and view dims and classes
+```bash
 python -m training.train --dataset mnist --num-epochs 0 --info
+```
 
 #### Train on supported datasets with abitrary epochs
 ``` bash
