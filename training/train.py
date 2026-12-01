@@ -30,7 +30,7 @@ def parse_args():
     return parser.parse_args()
 
 def compute_flow_loss(model: torch.nn.Module, images: torch.Tensor, labels: torch.Tensor, generator: torch.Generator | None = None) -> torch.Tensor:
-    noise = torch.randn(images.shape, devices=images.device, dtype=images.dtype, generator=generator)
+    noise = torch.randn(images.shape, device=images.device, dtype=images.dtype, generator=generator)
 
     times = torch.rand(images.shape[0], device=images.device, dtype=images.dtype, generator=generator)
 
@@ -62,7 +62,7 @@ def main():
     # Split the dataset into training and validation sets
     train_dataset, val_dataset = split_dataset(dataset, val_fraction=args.val_fraction, random_seed=args.random_seed)
 
-    train_rng = torch.Generator().manual_seed(args.random_seed)
+    train_rng = torch.Generator(device=device).manual_seed(args.random_seed)
 
     # enable shuffling - reduce order bias
     train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
@@ -95,7 +95,7 @@ def main():
 
             optimizer.zero_grad()
 
-            loss = compute_flow_loss(model, images, labels)
+            loss = compute_flow_loss(model, images, labels, train_rng)
             
             if not torch.isfinite(loss).item():
                 raise RuntimeError("training loss must be finite.")
@@ -112,7 +112,7 @@ def main():
         
         model.eval()
 
-        vaL_rng = torch.Generator().manual_seed(0)
+        val_rng = torch.Generator(device=device).manual_seed(0)
 
         with torch.no_grad():
             val_sum_loss = 0.0
