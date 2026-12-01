@@ -68,7 +68,15 @@ class GenerateTests(unittest.TestCase):
             wrapped_path = Path(tmp_dir) / "wrapped.pt"
 
             torch.save(self.model.state_dict(), raw_path)
-            torch.save({"epoch": 5, "model_state_dict": self.model.state_dict()}, wrapped_path)
+            torch.save(
+                {
+                    "model_state": self.model.state_dict(),
+                    "epoch": 5,
+                    "split_seed": 0,
+                    "val_fraction": 0.1,
+                },
+                wrapped_path,
+            )
 
             loaded_raw = load_model_checkpoint(
                 raw_path, channels=1, num_classes=10, base_channels=8, emb_dim=16, device="cpu"

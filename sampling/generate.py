@@ -147,8 +147,10 @@ def load_model_checkpoint(
 
     checkpoint = torch.load(checkpoint_path, map_location=target_device)
 
-    # Extract model weights regardless of how the checkpoint dictionary is wrapped
-    if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
+    # Extract model weights (matches 'model_state' key in training/checkpoints.py)
+    if isinstance(checkpoint, dict) and "model_state" in checkpoint:
+        state_dict = checkpoint["model_state"]
+    elif isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
         state_dict = checkpoint["model_state_dict"]
     elif isinstance(checkpoint, dict) and "state_dict" in checkpoint:
         state_dict = checkpoint["state_dict"]
