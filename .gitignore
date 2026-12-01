@@ -5,3 +5,4 @@ __pycache__/
 /data_cache/
 /experiments/mnist_live/
 /experiments/mnist_preview/
+checkpoints/
