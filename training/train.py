@@ -5,7 +5,7 @@ from data.datasets import load_dataset, split_dataset, get_dataset_info, DATASET
 from flow.paths import build
 from flow.loss import mse
 from models.one_batch import OneBatchModel
-from training.checkpoints import load_checkpoint, save_checkpoint
+from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint
 
 
 def parse_args():
@@ -34,6 +34,8 @@ def parse_args():
                         help="Interval (in epochs) to save model checkpoints.")
     parser.add_argument("--resume", action="store_true",
                         help="Checkpoint to resuume training from.")
+    parser.add_argument("--split-seed", type=int, default=0,
+                        help="Random seed for dataset splitting.")
     
     return parser.parse_args()
 
@@ -69,7 +71,7 @@ def main():
         print(f"Class names: {info.class_names}")
 
     # Split the dataset into training and validation sets
-    train_dataset, val_dataset = split_dataset(dataset, val_fraction=args.val_fraction, random_seed=args.random_seed)
+    train_dataset, val_dataset = split_dataset(dataset, val_fraction=args.val_fraction, random_seed=args.split_seed)
 
     train_rng = torch.Generator(device=device).manual_seed(args.random_seed)
 
@@ -93,13 +95,27 @@ def main():
     print(f"  - Optimizer: {optimizer}")
     print(f"  - Learning rate: {args.learning_rate}")
     print(f"  - Number of epochs: {args.num_epochs}")
+    print(f"  - Split seed: {args.split_seed}")
+    print(f"  - Random seed: {args.random_seed}")
 
     start_epoch = 0
-    checkpoint_path = args.checkpoint_dir / f"{args.dataset}_checkpoint.pt"
-    
+    checkpoint_path = args.checkpoint_dir / args.dataset / str(args.random_seed) / "last.pt"
+
     if args.resume:
         if checkpoint_path.is_file():
-            start_epoch = load_checkpoint(checkpoint_path, model, optimizer)
+            try:
+                start_epoch = load_checkpoint(
+                    checkpoint_path,
+                    model,
+                    optimizer,
+                    split_seed=args.split_seed,
+                    val_fraction=args.val_fraction,
+                )
+            except CheckpointSplitMismatch as error:
+                raise SystemExit(str(error)) from None
+            if start_epoch >= args.num_epochs:
+                return
+            print(f"Resuming training from epoch {start_epoch + 1}.")
         else:
             print(f"Checkpoint file {checkpoint_path} does not exist. Starting training from scratch.")
 
@@ -161,8 +177,8 @@ def main():
         # Save checkpoint
         completed_epoch = epoch + 1
         if args.checkpoint_interval > 0 and (completed_epoch % args.checkpoint_interval == 0 or completed_epoch == args.num_epochs):
-            args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
-            save_checkpoint(checkpoint_path, model, optimizer, epoch)
+            checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+            save_checkpoint(checkpoint_path, model, optimizer, epoch, split_seed=args.split_seed, val_fraction=args.val_fraction)
 
 
 
