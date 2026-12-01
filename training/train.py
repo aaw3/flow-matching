@@ -127,7 +127,7 @@ def main():
             # Sum running loss
             running_loss += loss.item() * images.size(0)
         
-        epoch_loss = running_loss / len(train_loader.dataset)
+        epoch_loss = running_loss / len(train_dataset)
         
         model.eval()
 

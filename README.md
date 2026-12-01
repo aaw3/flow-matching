@@ -9,6 +9,9 @@
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+
+# Install requirements
+pip install mypy
 ```
 
 #### [Install torch and torchvision](https://pytorch.org/get-started/locally/) based on your platform and CPU / GPU
@@ -25,6 +28,18 @@ python -m training.train --help
 python -m training.train --dataset mnist --num-epochs 0 --info
 ```
 
+#### Run test cases
+```bash
+python -m python -B -m unittest discover -s tests -v
+```
+
+#### Run type checking
+```bash
+python -m mypy --explicit-package-bases --check-untyped-defs \
+    data flow models training tests
+```
+
+
 #### Train on supported datasets with abitrary epochs and resume
 ``` bash
 EPOCHS=5
@@ -34,6 +49,6 @@ python -m training.train --dataset fashion-mnist --num-epochs "$EPOCHS" --batch-
 python -m training.train --dataset cifar10 --num-epochs "$EPOCHS" --batch-size 64 --resume
 ```
 
-> Datasets downloadd into `data_cache/` by default. Pass --data-dir to change the location, or run python -m training.train --help to see all options
+> Datasets downloaded into `data_cache/` by default. Pass --data-dir to change the location, or run python -m training.train --help to see all options
 >
 > Training uses CUDA when available and falls back to CPU otherwise
