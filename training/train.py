@@ -4,8 +4,8 @@ from pathlib import Path
 from data.datasets import load_dataset, split_dataset, get_dataset_info, DATASET_CLASSES
 from flow.paths import build
 from flow.loss import mse
-from models.one_batch import OneBatchModel
 from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint
+from models.unet import build_model
 
 
 def parse_args():
@@ -81,13 +81,15 @@ def main():
     # disable shuffing - deterministic sample ordering for validation
     val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)    
 
-    
-
     # Define the model and optimizer
-    
-    # Use an example model to check if the optimizer step changes trainable params
-    model = OneBatchModel(info.channels).to(device)
+    model = build_model(
+        channels=info.channels,
+        num_classes=info.num_classes,
+    ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
+
+    # Example model
+    # model = OneBatchModel(channels=info.channels).to(device)
 
     print("Starting training with the following parameters:")
     print(f"  - Device: {device}")
