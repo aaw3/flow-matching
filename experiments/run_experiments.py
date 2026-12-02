@@ -26,7 +26,8 @@ def parse_args():
     """Parse command line arguments matching training/train.py conventions."""
     parser = argparse.ArgumentParser(description="Run flow-matching sampling and visualization experiments.")
     parser.add_argument("--dataset", type=str, default="mnist", choices=list(DATASET_SPECS.keys()))
-    parser.add_argument("--checkpoint", type=str, default=None, help="Path to trained model checkpoint (.pt).")
+    parser.add_argument("--model", "--checkpoint", type=Path,
+                        help="Path to a trained model export or checkpoint (.pt).")
     parser.add_argument("--epoch-checkpoints", type=str, nargs="*", default=None,
                         help="Optional list of checkpoint paths to compare across training epochs.")
     parser.add_argument("--data-dir", type=str, default="./data_cache")
@@ -41,9 +42,9 @@ def parse_args():
 
 def _load_or_init_model(args, channels: int, num_classes: int, device: torch.device):
     """Load a trained checkpoint if provided; otherwise build an untrained model for a dry run."""
-    if args.checkpoint is not None:
+    if args.model is not None:
         return load_model_checkpoint(
-            args.checkpoint,
+            args.model,
             channels=channels,
             num_classes=num_classes,
             base_channels=args.base_channels,
@@ -54,7 +55,7 @@ def _load_or_init_model(args, channels: int, num_classes: int, device: torch.dev
     # Dry-run mode: use a tiny U-Net when --fast is set so CPU testing takes seconds
     base_ch = 16 if args.fast else args.base_channels
     emb_dim = 32 if args.fast else args.emb_dim
-    print("No --checkpoint provided; running in dry-run mode with an untrained U-Net.")
+    print("No --model provided; running in dry-run mode with an untrained U-Net.")
     model = build_model(
         channels=channels,
         num_classes=num_classes,

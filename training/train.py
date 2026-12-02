@@ -6,6 +6,7 @@ from flow.paths import build
 from flow.loss import mse
 from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint
 from models.unet import build_model
+from visualization.plots import plot_loss_curves
 
 
 def parse_args():
@@ -91,6 +92,9 @@ def main():
     # Example model
     # model = OneBatchModel(channels=info.channels).to(device)
 
+    start_epoch = 0
+    checkpoint_path = args.checkpoint_dir / f"{args.dataset}-bs{args.batch_size}" / str(args.random_seed) / "checkpoint.pt"
+
     print("Starting training with the following parameters:")
     print(f"  - Device: {device}")
     print(f"  - Model: {model}")
@@ -99,9 +103,10 @@ def main():
     print(f"  - Number of epochs: {args.num_epochs}")
     print(f"  - Split seed: {args.split_seed}")
     print(f"  - Random seed: {args.random_seed}")
+    print(f"  - Batch size: {args.batch_size}")
+    print(f"  - Checkpoint directory: {args.checkpoint_dir}")
+    print(f"  - Checkpoint file: {checkpoint_path}")
 
-    start_epoch = 0
-    checkpoint_path = args.checkpoint_dir / args.dataset / str(args.random_seed) / "last.pt"
 
     if args.resume:
         if checkpoint_path.is_file():
@@ -120,6 +125,9 @@ def main():
             print(f"Resuming training from epoch {start_epoch + 1}.")
         else:
             print(f"Checkpoint file {checkpoint_path} does not exist. Starting training from scratch.")
+
+    train_losses: list[float] = []
+    val_losses: list[float] = []
 
     for epoch in range(start_epoch, args.num_epochs):
         model.train()
@@ -146,6 +154,7 @@ def main():
             running_loss += loss.item() * images.size(0)
         
         epoch_loss = running_loss / len(train_dataset)
+        train_losses.append(epoch_loss)
         
         model.eval()
 
@@ -169,6 +178,8 @@ def main():
 
 
         val_loss = val_sum_loss / val_examples
+        val_losses.append(val_loss)
+
         
         print(
         f"Epoch {epoch + 1}/{args.num_epochs} "
@@ -182,7 +193,16 @@ def main():
             checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
             save_checkpoint(checkpoint_path, model, optimizer, epoch, split_seed=args.split_seed, val_fraction=args.val_fraction)
 
+    if train_losses:
+        output_dir = Path("outputs") / checkpoint_path.parent.relative_to(args.checkpoint_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        model_path = output_dir / "model.pt"
+        torch.save({"model_state": model.state_dict()}, model_path)
+        print(f"Saved model weights to {model_path}")
 
+        graph_path = output_dir / "loss_curves.png"
+        plot_loss_curves(train_losses, val_losses, save_path=graph_path)
+        print(f"Saved loss graph to {graph_path}")
 
 
 # entry point

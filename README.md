@@ -67,11 +67,11 @@ Quick dry run (no trained checkpoint required; uses a small untrained U-Net to v
 python -m experiments.run_experiments --dataset mnist --fast --output-dir outputs/dry_run
 ```
 
-Generate all figures from a trained checkpoint
+Generate all figures from a trained model export
 ```bash
 python -m experiments.run_experiments \
     --dataset mnist \
-    --checkpoint checkpoints/mnist/latest.pt \
+    --model outputs/mnist-bs64/0/model.pt \
     --output-dir outputs/mnist
 ```
 
@@ -79,7 +79,7 @@ Compare progress across multiple saved epoch checkpoints
 ```bash
 python -m experiments.run_experiments \
     --dataset mnist \
-    --checkpoint checkpoints/mnist/epoch_20.pt \
+    --model checkpoints/mnist/epoch_20.pt \
     --epoch-checkpoints checkpoints/mnist/epoch_1.pt checkpoints/mnist/epoch_5.pt checkpoints/mnist/epoch_20.pt \
     --output-dir outputs/mnist
 ```
