@@ -34,6 +34,8 @@ def parse_args():
     parser.add_argument("--data-dir", type=str, default="./data_cache")
     parser.add_argument("--output-dir", type=str, default="./outputs/dry_run")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto",
+                        help="Sampling device. Auto tries CUDA, then MPS, then CPU.")
     parser.add_argument("--base-channels", type=int, default=64)
     parser.add_argument("--emb-dim", type=int, default=128)
     parser.add_argument("--fast", action="store_true",
@@ -41,6 +43,18 @@ def parse_args():
     parser.add_argument("--gifs", action="store_true",
                         help="Save compact sampling and solver animations alongside the PNGs.")
     return parser.parse_args()
+
+
+def _select_device(requested: str) -> torch.device:
+    available = {
+        "cuda": torch.cuda.is_available,
+        "mps": torch.backends.mps.is_available,
+    }
+    if requested == "auto":
+        return torch.device(next((name for name, check in available.items() if check()), "cpu"))
+    if requested in available and not available[requested]():
+        raise SystemExit(f"Requested device '{requested}' is unavailable. Use --device auto or --device cpu.")
+    return torch.device(requested)
 
 
 def _load_or_init_model(args, channels: int, num_classes: int, device: torch.device):
@@ -72,7 +86,7 @@ def _load_or_init_model(args, channels: int, num_classes: int, device: torch.dev
 
 def main():
     args = parse_args()
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = _select_device(args.device)
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 

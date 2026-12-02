@@ -110,6 +110,9 @@ different roots. Existing archives are protected from being overwritten.
 
 #### Run sampling & visualization experiments
 
+The experiment runner uses CUDA when available, then Apple MPS, then CPU.
+Pass `--device cpu`, `--device cuda`, or `--device mps` to select a device.
+
 See available options
 ```bash
 python -m experiments.run_experiments --help
