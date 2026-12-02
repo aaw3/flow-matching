@@ -10,11 +10,12 @@
 python -m venv .venv
 source .venv/bin/activate
 
-# Install requirements
-pip install mypy
+#### [Install torch and torchvision](https://pytorch.org/get-started/locally/) based on your platform and CPU / GPU
+
+# Install additional requirements
+pip install -r requirements.txt
 ```
 
-#### [Install torch and torchvision](https://pytorch.org/get-started/locally/) based on your platform and CPU / GPU
 
 ## Usage
 
