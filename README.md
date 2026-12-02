@@ -6,13 +6,16 @@
 
 ### Environment setup
 
+#### Create and activate the virtual environment
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+```
 
 #### [Install torch and torchvision](https://pytorch.org/get-started/locally/) based on your platform and CPU / GPU
 
-# Install additional requirements
+#### Install additional requirements
+```bash
 pip install -r requirements.txt
 ```
 
