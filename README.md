@@ -55,6 +55,59 @@ python -m training.train --dataset cifar10 --num-epochs "$EPOCHS" --batch-size 6
 > Training uses CUDA when available and falls back to CPU otherwise
 
 
+#### Run a training sweep
+
+Preview or launch the default 18 jobs. The sweep trains MNIST, Fashion-MNIST,
+and CIFAR-10 at batch sizes 32, 64, and 128 with training seeds 0 and 42.
+Each job trains for 10 epochs, saves weights at epochs 1, 5, and 10,
+and uses split seed 0 and validation batch size 64 across all jobs.
+
+```bash
+python -m training.run_sweep --dry-run
+python -m training.run_sweep
+```
+
+Run a smaller sweep by passing subsets of the datasets, batch sizes, and seeds.
+
+```bash
+python -m training.run_sweep --datasets mnist --batch-sizes 32 \
+    --random-seeds 0 42 --num-epochs 1
+```
+
+The jobs run sequentially. Each run writes a `train.log`, model exports,
+and loss metrics under `outputs/sweep/<dataset>-bs<batch-size>/<seed>/`.
+Resume checkpoints live under `checkpoints/sweep/` with the same run layout.
+Pass `--resume` to continue compatible checkpoints. Already completed jobs
+exit without another epoch. Use new checkpoint and output roots for an
+independent sweep with different settings.
+
+#### Package sweep outputs
+
+From the repository root, preview the archive names and sizes, then package
+the model exports and training metrics. The default source is `outputs/sweep/`
+and the default destination is `outputs/archives/`.
+
+```bash
+python -m training.export_sweep --dry-run
+python -m training.export_sweep --format zip --group-by dataset
+python -m training.export_sweep --format tar.gz --group-by dataset batch-size
+```
+
+Before model outputs exist, `--dry-run` lists the planned run directories
+inside each archive. These are the combinations of dataset, batch size, and
+training seed. Once outputs exist, it lists the saved files in each archive
+and shows the combined size.
+
+Omit `--group-by` to create one archive. You can also group by
+`training-seed` or filter with `--datasets`, `--batch-sizes`, and
+`--random-seeds`. The exporter includes all saved
+epochs by default. Pass `--epochs 10` to package only epoch 10. If a selected
+run is missing that export, the command reports it before writing archives.
+
+Each archive preserves the run directories and includes a `manifest.json`
+listing its models and epochs. Use `--sweep-dir` or `--archive-dir` to choose
+different roots. Existing archives are protected from being overwritten.
+
 #### Run sampling & visualization experiments
 
 See available options

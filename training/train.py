@@ -6,7 +6,13 @@ from pathlib import Path
 from data.datasets import load_dataset, split_dataset, get_dataset_info, DATASET_CLASSES
 from flow.paths import build
 from flow.loss import mse
-from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint, save_state
+from training.checkpoints import (
+    CheckpointSplitMismatch,
+    load_checkpoint,
+    save_checkpoint,
+    save_state,
+)
+from training.sweep_defaults import training_run_dir
 from models.unet import build_model
 from visualization.plots import plot_loss_curves
 
@@ -20,7 +26,9 @@ def parse_args():
     parser.add_argument("--data-dir", type=str, default="./data_cache",
                         help="Directory where the dataset is stored or will be downloaded.")
     parser.add_argument("--batch-size", type=int, default=64,
-                        help="Batch size for training and validation.")
+                        help="Training batch size.")
+    parser.add_argument("--val-batch-size", type=int,
+                        help="Validation batch size. Defaults to the training batch size.")
     parser.add_argument("--val-fraction", type=float, default=0.1,
                         help="Fraction of the dataset to use for validation.")
     parser.add_argument("--random-seed", type=int, default=0,
@@ -47,6 +55,8 @@ def parse_args():
     parser.add_argument("--base-channels", type=int, default=64)
     parser.add_argument("--emb-dim", type=int, default=128)
     args = parser.parse_args()
+    if args.val_batch_size is not None and args.val_batch_size < 1:
+        parser.error("--val-batch-size must be positive.")
     if any(epoch < 1 or epoch > args.num_epochs for epoch in args.export_epochs):
         parser.error("--export-epochs must be between 1 and --num-epochs.")
     return args
@@ -91,7 +101,8 @@ def main():
     train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
     
     # disable shuffing - deterministic sample ordering for validation
-    val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)    
+    val_batch_size = args.val_batch_size or args.batch_size
+    val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=val_batch_size, shuffle=False)
 
     # Define the model and optimizer
     model_kwargs = {
@@ -105,6 +116,7 @@ def main():
         "image_shape": info.image_shape,
         "random_seed": args.random_seed,
         "batch_size": args.batch_size,
+        "val_batch_size": val_batch_size,
         "learning_rate": args.learning_rate,
         "split_seed": args.split_seed,
         "val_fraction": args.val_fraction,
@@ -117,7 +129,7 @@ def main():
     # model = OneBatchModel(channels=info.channels).to(device)
 
     start_epoch = 0
-    run_dir = Path(f"{args.dataset}-bs{args.batch_size}") / str(args.random_seed)
+    run_dir = training_run_dir(args.dataset, args.batch_size, args.random_seed)
     checkpoint_path = args.checkpoint_dir / run_dir / "checkpoint.pt"
     output_dir = args.output_dir / run_dir
 

@@ -49,6 +49,7 @@ def load_checkpoint(
 
     saved_config = checkpoint.get("run_config")
     if run_config is not None and saved_config is not None:
+        saved_config.setdefault("val_batch_size", saved_config.get("batch_size"))
         if saved_config != run_config:
             raise CheckpointSplitMismatch(
                 f"Cannot resume from {checkpoint_path}: run settings differ.\n"
