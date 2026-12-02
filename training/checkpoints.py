@@ -1,8 +1,24 @@
-import torch
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import torch
 
 class CheckpointSplitMismatch(ValueError):
     """The saved data split differs from the requested split."""
+
+
+def save_state(path: Path, state: dict) -> None:
+    """Replace the saved state only after the new file has been written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary_path = Path(stream.name)
+        try:
+            torch.save(state, stream)
+            stream.close()
+            temporary_path.replace(path)
+        finally:
+            stream.close()
+            temporary_path.unlink(missing_ok=True)
 
 
 def load_checkpoint(
@@ -12,6 +28,7 @@ def load_checkpoint(
     *,
     split_seed: int,
     val_fraction: float,
+    run_config: dict | None = None,
 ) -> int:
     """Load model and optimizer state from a checkpoint file."""
     checkpoint = torch.load(checkpoint_path, map_location="cpu")
@@ -30,11 +47,23 @@ def load_checkpoint(
             "To replace this checkpoint on the next save, remove --resume and keep the same --checkpoint-dir."
         )
 
+    saved_config = checkpoint.get("run_config")
+    if run_config is not None and saved_config is not None:
+        if saved_config != run_config:
+            raise CheckpointSplitMismatch(
+                f"Cannot resume from {checkpoint_path}: run settings differ.\n"
+                f"Saved: {saved_config}\nRequested: {run_config}\n"
+                "Use the saved settings or choose a new checkpoint directory."
+            )
+
     model.load_state_dict(checkpoint['model_state'])
     optimizer.load_state_dict(checkpoint['optimizer_state'])
     return checkpoint['epoch'] + 1
 
-def save_checkpoint(checkpoint_path: Path, model: torch.nn.Module, optimizer: torch.optim.Optimizer, epoch: int, *, split_seed: int, val_fraction: float) -> None:
+def save_checkpoint(
+    checkpoint_path: Path, model: torch.nn.Module, optimizer: torch.optim.Optimizer,
+    epoch: int, *, split_seed: int, val_fraction: float, run_config: dict | None = None,
+) -> None:
     """Save model and optimizer state to a checkpoint file."""
     checkpoint = {
         'model_state': model.state_dict(),
@@ -42,6 +71,7 @@ def save_checkpoint(checkpoint_path: Path, model: torch.nn.Module, optimizer: to
         'epoch': epoch,
         'split_seed': split_seed,
         'val_fraction': val_fraction,
+        'run_config': run_config,
     }
-    torch.save(checkpoint, checkpoint_path)
+    save_state(checkpoint_path, checkpoint)
     print(f"Checkpoint saved at epoch {epoch + 1}.")

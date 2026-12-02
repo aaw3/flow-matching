@@ -19,6 +19,7 @@ from visualization.plots import (
     plot_comparison_rows,
     plot_image_grid,
     plot_trajectory,
+    save_trajectory_gif,
 )
 
 
@@ -37,6 +38,8 @@ def parse_args():
     parser.add_argument("--emb-dim", type=int, default=128)
     parser.add_argument("--fast", action="store_true",
                         help="Use fewer ODE steps (and smaller model in dry-run) for quick local checks.")
+    parser.add_argument("--gifs", action="store_true",
+                        help="Save compact sampling and solver animations alongside the PNGs.")
     return parser.parse_args()
 
 
@@ -50,6 +53,7 @@ def _load_or_init_model(args, channels: int, num_classes: int, device: torch.dev
             base_channels=args.base_channels,
             emb_dim=args.emb_dim,
             device=device,
+            dataset=args.dataset,
         )
 
     # Dry-run mode: use a tiny U-Net when --fast is set so CPU testing takes seconds
@@ -143,6 +147,11 @@ def main():
         title=f"{args.dataset} — Generation Trajectory",
         save_path=out_dir / "trajectory.png",
     )
+    if args.gifs:
+        save_trajectory_gif(
+            [traj], times, ["Heun"], [f"Class {c}" for c in traj_labels],
+            save_path=out_dir / "trajectory.gif",
+        )
 
     # 5. Euler vs. Heun comparison (compute-matched by Number of Function Evaluations)
     comp_labels = [0, 2, 4, 6, 8]
@@ -155,9 +164,19 @@ def main():
 
     solver_rows = []
     solver_labels = []
+    solver_trajectories = []
+    matched_steps = 2 if args.fast else 10
     for method, steps in configs:
         nfe = steps if method == "euler" else 2 * steps
-        imgs = generate_images(model, comp_labels, method=method, num_steps=steps, noise=comp_noise)
+        animate = args.gifs and nfe == 2 * matched_steps
+        result = generate_images(model, comp_labels, method=method, num_steps=steps,
+                                 noise=comp_noise, return_trajectory=animate)
+        if isinstance(result, tuple):
+            imgs, trajectory, _ = result
+            stride = 2 if method == "euler" else 1
+            solver_trajectories.append(trajectory[::stride, :3].cpu())
+        else:
+            imgs = result
         solver_rows.append(imgs)
         solver_labels.append(f"{method.title()} ({steps} steps / {nfe} NFE)")
 
@@ -168,6 +187,13 @@ def main():
         title=f"{args.dataset} — Euler vs. Heun Comparison",
         save_path=out_dir / "solver_comparison.png",
     )
+    if args.gifs:
+        save_trajectory_gif(
+            solver_trajectories, torch.linspace(0, 1, matched_steps + 1),
+            [f"Euler ({2 * matched_steps} steps)", f"Heun ({matched_steps} steps)"],
+            [f"Class {c}" for c in comp_labels[:3]],
+            save_path=out_dir / "solver_comparison.gif",
+        )
 
     # 6. Optional: ODE inversion round-trip (Real -> Latent Noise -> Reconstructed)
     test_dataset = load_dataset(args.dataset, args.data_dir, train=False, download=True)
@@ -200,6 +226,7 @@ def main():
                 base_channels=args.base_channels,
                 emb_dim=args.emb_dim,
                 device=device,
+                dataset=args.dataset,
             )
             imgs = generate_images(
                 ckpt_model, epoch_labels, method="heun", num_steps=default_steps, noise=epoch_noise

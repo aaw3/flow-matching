@@ -134,6 +134,7 @@ def load_model_checkpoint(
     base_channels: int = 64,
     emb_dim: int = 128,
     device: torch.device | str | None = None,
+    dataset: str | None = None,
 ) -> nn.Module:
     """
     Build a FlowUNet, load weights from a checkpoint file, and set it to eval mode.
@@ -145,9 +146,22 @@ def load_model_checkpoint(
         else torch.device("cuda" if torch.cuda.is_available() else "cpu")
     )
 
-    checkpoint = torch.load(checkpoint_path, map_location=target_device)
+    checkpoint = torch.load(checkpoint_path, map_location="cpu")
 
     # Extract model weights (matches 'model_state' key in training/checkpoints.py)
+    run_config = checkpoint.get("run_config") if isinstance(checkpoint, dict) else None
+    if run_config is not None:
+        if dataset is not None and run_config["dataset"] != dataset:
+            raise ValueError(f"{checkpoint_path} was trained on {run_config['dataset']}, not {dataset}.")
+        model_config = run_config["model_config"]
+        if model_config["architecture"] != "unet":
+            raise ValueError(f"Expected a U-Net export at {checkpoint_path}.")
+        kwargs = model_config["kwargs"]
+        if (kwargs["channels"], kwargs["num_classes"]) != (channels, num_classes):
+            raise ValueError(f"Model channels or class count do not match {checkpoint_path}.")
+        base_channels = kwargs["base_channels"]
+        emb_dim = kwargs["emb_dim"]
+
     if isinstance(checkpoint, dict) and "model_state" in checkpoint:
         state_dict = checkpoint["model_state"]
     elif isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:

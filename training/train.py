@@ -1,10 +1,12 @@
 import argparse
+import csv
+from time import perf_counter
 import torch
 from pathlib import Path
 from data.datasets import load_dataset, split_dataset, get_dataset_info, DATASET_CLASSES
 from flow.paths import build
 from flow.loss import mse
-from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint
+from training.checkpoints import CheckpointSplitMismatch, load_checkpoint, save_checkpoint, save_state
 from models.unet import build_model
 from visualization.plots import plot_loss_curves
 
@@ -38,7 +40,16 @@ def parse_args():
     parser.add_argument("--split-seed", type=int, default=0,
                         help="Random seed for dataset splitting.")
     
-    return parser.parse_args()
+    parser.add_argument("--output-dir", type=Path, default=Path("outputs"),
+                        help="Root directory for model exports and metrics.")
+    parser.add_argument("--export-epochs", type=int, nargs="+", default=[],
+                        help="Completed epochs to preserve as numbered model exports.")
+    parser.add_argument("--base-channels", type=int, default=64)
+    parser.add_argument("--emb-dim", type=int, default=128)
+    args = parser.parse_args()
+    if any(epoch < 1 or epoch > args.num_epochs for epoch in args.export_epochs):
+        parser.error("--export-epochs must be between 1 and --num-epochs.")
+    return args
 
 def compute_flow_loss(model: torch.nn.Module, images: torch.Tensor, labels: torch.Tensor, generator: torch.Generator | None = None) -> torch.Tensor:
     noise = torch.randn(images.shape, device=images.device, dtype=images.dtype, generator=generator)
@@ -83,17 +94,32 @@ def main():
     val_loader = torch.utils.data.DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)    
 
     # Define the model and optimizer
-    model = build_model(
-        channels=info.channels,
-        num_classes=info.num_classes,
-    ).to(device)
+    model_kwargs = {
+        "channels": info.channels,
+        "num_classes": info.num_classes,
+        "base_channels": args.base_channels,
+        "emb_dim": args.emb_dim,
+    }
+    run_config = {
+        "dataset": args.dataset,
+        "image_shape": info.image_shape,
+        "random_seed": args.random_seed,
+        "batch_size": args.batch_size,
+        "learning_rate": args.learning_rate,
+        "split_seed": args.split_seed,
+        "val_fraction": args.val_fraction,
+        "model_config": {"architecture": "unet", "kwargs": model_kwargs},
+    }
+    model = build_model(**model_kwargs).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
 
     # Example model
     # model = OneBatchModel(channels=info.channels).to(device)
 
     start_epoch = 0
-    checkpoint_path = args.checkpoint_dir / f"{args.dataset}-bs{args.batch_size}" / str(args.random_seed) / "checkpoint.pt"
+    run_dir = Path(f"{args.dataset}-bs{args.batch_size}") / str(args.random_seed)
+    checkpoint_path = args.checkpoint_dir / run_dir / "checkpoint.pt"
+    output_dir = args.output_dir / run_dir
 
     print("Starting training with the following parameters:")
     print(f"  - Device: {device}")
@@ -117,6 +143,7 @@ def main():
                     optimizer,
                     split_seed=args.split_seed,
                     val_fraction=args.val_fraction,
+                    run_config=run_config,
                 )
             except CheckpointSplitMismatch as error:
                 raise SystemExit(str(error)) from None
@@ -126,10 +153,25 @@ def main():
         else:
             print(f"Checkpoint file {checkpoint_path} does not exist. Starting training from scratch.")
 
-    train_losses: list[float] = []
-    val_losses: list[float] = []
+    if start_epoch >= args.num_epochs:
+        return
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = output_dir / "metrics.csv"
+    history: list[tuple[int, float, float, float]] = []
+    if start_epoch and metrics_path.is_file():
+        with metrics_path.open(newline="") as stream:
+            for row in csv.DictReader(stream):
+                if int(row["epoch"]) <= start_epoch:
+                    history.append((int(row["epoch"]), float(row["train_mse"]),
+                                    float(row["val_mse"]), float(row["seconds"])))
+    with metrics_path.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("epoch", "train_mse", "val_mse", "seconds"))
+        writer.writerows(history)
 
     for epoch in range(start_epoch, args.num_epochs):
+        epoch_started = perf_counter()
         model.train()
         running_loss = 0.0
 
@@ -154,7 +196,6 @@ def main():
             running_loss += loss.item() * images.size(0)
         
         epoch_loss = running_loss / len(train_dataset)
-        train_losses.append(epoch_loss)
         
         model.eval()
 
@@ -178,31 +219,41 @@ def main():
 
 
         val_loss = val_sum_loss / val_examples
-        val_losses.append(val_loss)
+        elapsed = perf_counter() - epoch_started
 
         
         print(
         f"Epoch {epoch + 1}/{args.num_epochs} "
-        f"| train MSE: {epoch_loss:.4f} | val MSE: {val_loss:.4f}", 
+        f"| train MSE: {epoch_loss:.4f} | val MSE: {val_loss:.4f} | {elapsed:.1f}s",
         flush=True,
         )
 
         # Save checkpoint
         completed_epoch = epoch + 1
+        metrics = (completed_epoch, epoch_loss, val_loss, elapsed)
+        history.append(metrics)
+        with metrics_path.open("a", newline="") as stream:
+            csv.writer(stream).writerow(metrics)
+
+        if completed_epoch in args.export_epochs or completed_epoch == args.num_epochs:
+            filename = f"model_epoch_{completed_epoch:03d}.pt" if completed_epoch in args.export_epochs else "model.pt"
+            model_path = output_dir / filename
+            save_state(model_path, {
+                "model_state": model.state_dict(),
+                "completed_epoch": completed_epoch,
+                "run_config": run_config,
+            })
+            print(f"Saved model weights to {model_path}")
+
         if args.checkpoint_interval > 0 and (completed_epoch % args.checkpoint_interval == 0 or completed_epoch == args.num_epochs):
-            checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
-            save_checkpoint(checkpoint_path, model, optimizer, epoch, split_seed=args.split_seed, val_fraction=args.val_fraction)
+            save_checkpoint(checkpoint_path, model, optimizer, epoch,
+                            split_seed=args.split_seed, val_fraction=args.val_fraction,
+                            run_config=run_config)
 
-    if train_losses:
-        output_dir = Path("outputs") / checkpoint_path.parent.relative_to(args.checkpoint_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        model_path = output_dir / "model.pt"
-        torch.save({"model_state": model.state_dict()}, model_path)
-        print(f"Saved model weights to {model_path}")
-
-        graph_path = output_dir / "loss_curves.png"
-        plot_loss_curves(train_losses, val_losses, save_path=graph_path)
-        print(f"Saved loss graph to {graph_path}")
+    epochs, train_losses, val_losses, _ = zip(*history)
+    graph_path = output_dir / "loss_curves.png"
+    plot_loss_curves(train_losses, val_losses, epochs=epochs, save_path=graph_path)
+    print(f"Saved loss graph to {graph_path}")
 
 
 # entry point

@@ -75,13 +75,27 @@ python -m experiments.run_experiments \
     --output-dir outputs/mnist
 ```
 
-Compare progress across multiple saved epoch checkpoints
+Save selected epochs during a single training run. The run directory contains
+`metrics.csv` with training MSE, validation MSE, and seconds per epoch, plus
+`loss_curves.png`. Numbered exports include weights and model configuration.
+The final epoch is saved as `model.pt` when it is not in `--export-epochs`.
+The rolling `checkpoint.pt` stays under `checkpoints/` for resume.
+
+```bash
+python -m training.train --dataset mnist --batch-size 64 \
+    --num-epochs 10 --export-epochs 1 5 10
+```
+
+Compare progress across the saved epochs and generate two optional GIFs
 ```bash
 python -m experiments.run_experiments \
     --dataset mnist \
-    --model checkpoints/mnist/epoch_20.pt \
-    --epoch-checkpoints checkpoints/mnist/epoch_1.pt checkpoints/mnist/epoch_5.pt checkpoints/mnist/epoch_20.pt \
-    --output-dir outputs/mnist
+    --model outputs/mnist-bs64/0/model_epoch_010.pt \
+    --epoch-checkpoints outputs/mnist-bs64/0/model_epoch_{001,005,010}.pt \
+    --gifs --output-dir outputs/mnist-bs64/0/figures
 ```
+
+`--gifs` adds a noise-to-image trajectory and an Euler versus Heun animation
+with shared starting noise and the same number of model evaluations.
 
 Figures are saved into `outputs/` by default (`class_grid.png`, `seed_comparison.png`, `same_noise_all_classes.png`, `trajectory.png`, `solver_comparison.png`, `ode_inversion.png`, and `epoch_progression.png` when `--epoch-checkpoints` is provided). Pass `--dataset fashion-mnist` or `--dataset cifar10` with the matching checkpoint to run on the other datasets.

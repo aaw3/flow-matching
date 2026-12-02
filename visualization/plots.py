@@ -1,8 +1,10 @@
 import math
 from collections.abc import Sequence
+from io import BytesIO
 from pathlib import Path
 import matplotlib.pyplot as plt
 import torch
+from PIL import Image
 
 
 def _to_display_image(image: torch.Tensor):
@@ -153,15 +155,50 @@ def plot_comparison_rows(
     return _finalize_figure(fig, save_path)
 
 
+def save_trajectory_gif(
+    trajectories: Sequence[torch.Tensor],
+    times: torch.Tensor,
+    row_labels: Sequence[str],
+    col_labels: Sequence[str],
+    *,
+    save_path: Path,
+) -> None:
+    """Animate up to twelve aligned time points from one or more trajectories."""
+    indices = torch.linspace(0, len(times) - 1, steps=min(12, len(times))).round().long()
+    frames = []
+    for index in indices.tolist():
+        figure = plot_comparison_rows(
+            [trajectory[index] for trajectory in trajectories],
+            row_labels,
+            col_labels=col_labels,
+            title=f"Sampling time t = {times[index].item():.2f}",
+        )
+        try:
+            with BytesIO() as buffer:
+                figure.savefig(buffer, format="png", dpi=90)
+                buffer.seek(0)
+                with Image.open(buffer) as frame:
+                    frames.append(frame.convert("RGB"))
+        finally:
+            plt.close(figure)
+
+    durations = [140] * len(frames)
+    durations[-1] = 900
+    frames[0].save(save_path, save_all=True, append_images=frames[1:],
+                   duration=durations, loop=0)
+
+
 def plot_loss_curves(
     train_losses: Sequence[float],
     val_losses: Sequence[float] | None = None,
     *,
+    epochs: Sequence[int] | None = None,
     title: str = "Flow Matching Loss",
     save_path: str | Path | None = None,
 ) -> plt.Figure:
     """Plot training (and optional validation) MSE loss across epochs."""
-    epochs = list(range(1, len(train_losses) + 1))
+    if epochs is None:
+        epochs = range(1, len(train_losses) + 1)
 
     fig, ax = plt.subplots(figsize=(6.5, 4.0))
     ax.plot(epochs, train_losses, marker="o", label="Train MSE")
